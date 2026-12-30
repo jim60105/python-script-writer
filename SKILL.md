@@ -8,7 +8,7 @@ description: >-
   and modules that depend on application code.
 license: GFDL-1.3-or-later
 metadata:
-  author: Jim@ChenJ.im
+  author: Jim Chen <Jim@ChenJ.im>
 ---
 
 # Python Script Writer
@@ -20,13 +20,13 @@ Deliver one `.py` file that can run outside the repository. A helper stored in a
 1. Identify how the caller launches the script, the target platform and Python version, and the expected inputs and side effects. Inspect existing callers and tests. An explicit interpreter command overrides the shebang. Check compatibility with the oldest supported Python version.
 2. For a review, read the script without changing or running it. Report each concrete failure with its location, triggering input, and suggested fix.
 3. For a change, preserve the existing invocation, working directory, output format, and exit codes unless the request changes them.
-4. Apply the [script header](#script-headers) before using the code examples below. Choose the runner, implement the change in the script, and verify it with disposable inputs. Give the user the exact command to run it.
+4. Apply the [script header](#script-headers) when creating a script. Choose the runner, implement the change in the script, and verify it with disposable inputs. Give the user the exact command to run it.
 
 ## Script headers
 
 Preserve existing copyright notices and license terms when editing a script. For a new script, follow the user's license choice and the target repository's header conventions. For a new personal standalone script with no overriding convention, use the GPL-3.0-or-later header below. Do not apply it to code under another license.
 
-Resolve the author credit when writing the file:
+When a new header needs an author credit, resolve it when writing the file.
 
 1. Use the name and email the user specifies. For missing fields, run `git config --get user.name` for `{AUTHOR_NAME}` and `git config --get user.email` for `{AUTHOR_EMAIL}` in the script's destination directory.
 2. If Git is unavailable or a value is missing, blank, or ambiguous, ask the user for the unresolved fields. Never infer the author from the skill's metadata.
@@ -51,7 +51,7 @@ Keep the shebang on line one when present. If the script needs an encoding decla
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 ```
 
-The examples below omit the notice for brevity. Include it when generating a GPL-3.0-or-later script.
+The examples below omit the notice for brevity.
 
 ## Choose the runner
 
