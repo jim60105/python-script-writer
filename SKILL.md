@@ -17,10 +17,41 @@ Deliver one `.py` file that can run outside the repository. A helper stored in a
 
 ## Workflow
 
-1. Identify how the caller launches the script, the target Python version, and the expected inputs and side effects. Check which tools the target environment provides.
+1. Identify how the caller launches the script, the target platform and Python version, and the expected inputs and side effects. Inspect existing callers and tests. An explicit interpreter command overrides the shebang. Check compatibility with the oldest supported Python version.
 2. For a review, read the script without changing or running it. Report each concrete failure with its location, triggering input, and suggested fix.
-3. For a change, preserve the existing invocation, working directory, output format, and exit codes unless the request changes them. Keep existing attribution and follow applicable license conventions.
-4. Choose the runner below, implement the change in the script, and verify it with disposable inputs. Give the user the exact command to run it.
+3. For a change, preserve the existing invocation, working directory, output format, and exit codes unless the request changes them.
+4. Apply the [script header](#script-headers) before using the code examples below. Choose the runner, implement the change in the script, and verify it with disposable inputs. Give the user the exact command to run it.
+
+## Script headers
+
+Preserve existing copyright notices and license terms when editing a script. For a new script, follow the user's license choice and the target repository's header conventions. For a new personal standalone script with no overriding convention, use the GPL-3.0-or-later header below. Do not apply it to code under another license.
+
+Resolve the author credit when writing the file:
+
+1. Use the name and email the user specifies. For missing fields, run `git config --get user.name` for `{AUTHOR_NAME}` and `git config --get user.email` for `{AUTHOR_EMAIL}` in the script's destination directory.
+2. If Git is unavailable or a value is missing, blank, or ambiguous, ask the user for the unresolved fields. Never infer the author from the skill's metadata.
+3. Replace `{YEAR}` with the current year. Write the resolved values directly into the header. Do not leave placeholders or run Git from the generated script.
+
+Keep the shebang on line one when present. If the script needs an encoding declaration, keep it on the first line or immediately after the shebang. Place the copyright and license notice next, followed by the optional PEP 723 block and a module docstring describing the script and its usage. Keep the notice outside the `# /// script` block.
+
+```text
+# Copyright (C) {YEAR} {AUTHOR_NAME} <{AUTHOR_EMAIL}>, licensed under GPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+```
+
+The examples below omit the notice for brevity. Include it when generating a GPL-3.0-or-later script.
 
 ## Choose the runner
 
@@ -86,7 +117,9 @@ Keep installation out of the script. Do not modify system Python or generate a `
 
 ## Write the script
 
-Keep argument parsing and side effects inside `main()`. Use `argparse` for CLI options and short functions for processing. Guard the entry point so importing the file does not execute the command. For direct execution on POSIX, `#!/usr/bin/env python3` uses the caller's Python environment and skips uv dependency resolution.
+Keep argument parsing and side effects inside `main()`. Use `argparse` for CLI options and short functions for processing. Guard the entry point so importing the file does not execute the command.
+
+For direct execution on POSIX, add a shebang and set the executable bit with `chmod +x script.py`. The `#!/usr/bin/env python3` shebang uses the caller's Python environment and skips uv dependency resolution. Omit the shebang for a new file intended only for invocation through an interpreter.
 
 For example, `count_lines.py` counts lines in a UTF-8 file without loading the entire file into memory.
 
@@ -122,17 +155,21 @@ if __name__ == "__main__":
 
 ### Failure modes to check
 
-- **Diagnostics:** Reserve stdout for results. Send actionable errors to stderr. For new CLIs use status `0` for success, `1` for operational failures, and `2` for argument errors. Catch expected exceptions close to the operation that can fail. Let unexpected bugs surface.
-- **Paths:** Resolve user paths relative to the caller's working directory. Use `pathlib.Path` and context managers. Pass `--` before a positional filename starting with a dash.
-- **Partial writes:** Validate inputs before destructive changes. For replacements, write a temporary file in the destination directory, close it, then call `os.replace` on success. Clean up on failure and preserve required permissions.
-- **Subprocesses:** Pass an argument list to `subprocess.run` without a shell. Use `check=True` when any nonzero status indicates failure. Handle missing executables and set timeouts where a child can hang.
-- **API calls:** Set timeouts, handle HTTP errors, and respect rate limits. Retry only operations safe to repeat. Read credentials from the environment and keep them out of diagnostics.
+- **Diagnostics:** Reserve stdout for results. Send actionable errors to stderr. For terminal diagnostics, use red for errors, yellow for warnings, and gray for information. Reset the color after each message. Omit color when `sys.stderr.isatty()` is false or `NO_COLOR` is nonempty.
+- **Exit status:** For new CLIs use `0` for success, `1` for operational failures, and `2` for argument errors. Catch expected exceptions close to the operation that can fail. Let unexpected bugs surface.
+- **Paths:** Resolve user paths relative to the caller's working directory. Use `pathlib.Path` and context managers. Pass `--` before a positional filename starting with a dash. When accepting patterns, specify whether the shell or the script expands them, and define the result when nothing matches.
+- **Partial writes:** Validate inputs before destructive changes. For replacements, write a temporary file in the destination directory, close it, then call `os.replace` on success. Preserve required permissions. Remove failed staging files in `finally` without masking the original error. Use `tempfile.TemporaryDirectory` for scratch data.
+- **Subprocesses:** After parsing arguments, check required commands for the selected operation with `shutil.which` before changing files. Pass an argument list to `subprocess.run` without a shell. Use `check=True` when any nonzero status indicates failure. Handle launch failures and set timeouts where a child can hang.
+- **API calls:** Default to GET unless the request specifies another method. Set timeouts, handle HTTP errors, and respect rate limits. Retry only operations safe to repeat. Read credentials from the environment and keep them out of diagnostics and traces.
 
-## Verify changes
+## Choose tests and verify changes
 
-1. Check syntax with the target interpreter. For example, use `uv run --no-project --python 3.10 python -m py_compile latest.py` to check the example's minimum version if available. This command does not read inline metadata. Without uv, run `python3 -m py_compile script.py` with the chosen Python or substitute the virtual environment's interpreter. Run `ruff check script.py` if Ruff is available.
-2. Run the chosen command on a disposable copy outside the repository. Exercise a successful case and a relevant failure. Check stdout, stderr, exit status, and any file changes. For `count_lines.py`, try a path with spaces and a missing file. For `latest.py`, try an invalid version.
-3. Run existing tests that cover the change. If additional tests are requested, prefer standard-library tools such as `unittest` and `tempfile`. Keep the delivered script independent of test infrastructure.
-4. Report the checks run and anything left unverified. Do not execute untrusted scripts or test against production data or live credentials.
+Use lightweight checks for a standalone helper. Run existing tests that cover the change. When the user asks for tests or the script already has a test suite, read [Testing a standalone script](references/testing.md). Reuse existing test conventions, otherwise prefer `unittest`. Target at least 85% statement coverage of the script for formal tests. Keep test tooling out of the delivered `.py` file.
+
+1. Check syntax on a disposable copy with the target interpreter. For example, use `uv run --no-project --python 3.10 python -m py_compile latest.py` to check the example's minimum version if available. This command does not read inline metadata. Without uv, run `python3 -m py_compile script.py` with the chosen Python or substitute the virtual environment's interpreter.
+2. Run `ruff check script.py` if Ruff is available. Resolve findings. Suppress only a specific false positive with a reason next to the directive.
+3. Inspect the code before execution. Use `--help` only if it exits before side effects. Never run untrusted code or test with production data or live credentials. If no safe runtime check exists, report that limit.
+4. Run the chosen command outside the repository on disposable inputs. Exercise a successful case and a relevant failure. Check stdout, stderr, exit status, and any file changes. For `count_lines.py`, try a path with spaces and a missing file. For `latest.py`, try an invalid version.
+5. Fix failures caused by the change and rerun affected checks. Report the commands run, results, and anything left unverified.
 
 [uv-scripts]: https://docs.astral.sh/uv/guides/scripts/#declaring-script-dependencies
