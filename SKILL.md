@@ -53,6 +53,12 @@ Keep the shebang on line one when present. If the script needs an encoding decla
 
 The examples below omit the notice for brevity.
 
+### Share the module docstring with `--help`
+
+Make the module docstring the first Python statement, before imports. Start with a one-line summary. Include a `Usage:` section with the script's filename and arguments, followed by `Examples:` with copyable commands. Show both the preferred `uv run` invocation and the `python3` fallback when supported. Mention any prerequisites for the fallback.
+
+For new CLIs, pass `description=__doc__` and `formatter_class=argparse.RawDescriptionHelpFormatter` to `argparse.ArgumentParser`. This keeps the same text and line breaks in the source and `--help`. Let `argparse` generate the option list from the argument definitions.
+
 ## Choose the runner
 
 Check for `uv` on the target's `PATH` (for example, `command -v uv` on POSIX). Choose the command **before** execution. Never use `uv run script.py || python3 script.py`. A failure can occur after the script has already modified files or sent a request.
@@ -78,7 +84,18 @@ For example, `latest.py` compares Python package versions. String comparison wou
 # requires-python = ">=3.10"
 # dependencies = ["packaging>=23"]
 # ///
-"""Print the highest of the supplied Python package versions."""
+"""Print the highest of the supplied Python package versions.
+
+Usage:
+    uv run latest.py VERSION [VERSION ...]
+    python3 latest.py VERSION [VERSION ...]
+
+Plain Python requires Python 3.10 or newer with packaging>=23 installed.
+
+Examples:
+    uv run latest.py 1.9 1.10
+    python3 latest.py 2.0rc1 2.0
+"""
 
 import argparse
 
@@ -86,8 +103,11 @@ from packaging.version import Version
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("versions", nargs="+", type=Version)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("versions", metavar="VERSION", nargs="+", type=Version)
     args = parser.parse_args()
     print(max(args.versions))
     return 0
@@ -125,7 +145,16 @@ For example, `count_lines.py` counts lines in a UTF-8 file without loading the e
 
 ```python
 #!/usr/bin/env python3
-"""Count lines in a UTF-8 file."""
+"""Count lines in a UTF-8 file.
+
+Usage:
+    uv run --no-project count_lines.py FILE
+    python3 count_lines.py FILE
+
+Examples:
+    uv run --no-project count_lines.py input.txt
+    python3 count_lines.py "two words.txt"
+"""
 
 import argparse
 import sys
@@ -133,8 +162,11 @@ from pathlib import Path
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("file", type=Path)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("file", metavar="FILE", type=Path)
     args = parser.parse_args()
     try:
         with args.file.open(encoding="utf-8") as stream:
@@ -168,7 +200,7 @@ Use lightweight checks for a standalone helper. Run existing tests that cover th
 
 1. Check syntax on a disposable copy with the target interpreter. For example, use `uv run --no-project --python 3.10 python -m py_compile latest.py` to check the example's minimum version if available. This command does not read inline metadata. Without uv, run `python3 -m py_compile script.py` with the chosen Python or substitute the virtual environment's interpreter.
 2. Run `ruff check script.py` if Ruff is available. Resolve findings. Suppress only a specific false positive with a reason next to the directive.
-3. Inspect the code before execution. Use `--help` only if it exits before side effects. Never run untrusted code or test with production data or live credentials. If no safe runtime check exists, report that limit.
+3. Inspect the code before execution. If `--help` exits before side effects, run it and check that the docstring's usage and examples retain their line breaks and indentation. Never run untrusted code or test with production data or live credentials. If no safe runtime check exists, report that limit.
 4. Run the chosen command outside the repository on disposable inputs. Exercise a successful case and a relevant failure. Check stdout, stderr, exit status, and any file changes. For `count_lines.py`, try a path with spaces and a missing file. For `latest.py`, try an invalid version.
 5. Fix failures caused by the change and rerun affected checks. Report the commands run, results, and anything left unverified.
 
